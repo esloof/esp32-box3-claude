@@ -4,6 +4,8 @@ An ESPHome configuration that turns the ESP32-S3-BOX-3 into a voice assistant fo
 
 [![Watch the video](images/video-thumbnail.jpg)](https://youtu.be/-IrjT0GoNmc)
 
+Read the story behind it: **[Talking to Claude on a tiny ESP32 box](https://www.ntpro.nl/blog/archives/3915-Talking-to-Claude-on-a-tiny-ESP32-box.html)**.
+
 ## How it works
 
 1. The BOX-3 recognises "Okay Nabu" on the device (`micro_wake_word`).
