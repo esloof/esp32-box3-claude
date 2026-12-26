@@ -1,0 +1,4 @@
+secrets.yaml
+secrets.yaml.bak*
+.esphome/
+*.bin
