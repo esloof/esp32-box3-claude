@@ -13,6 +13,12 @@ Read the story behind it: **[Talking to Claude on a tiny ESP32 box](https://www.
 3. Home Assistant handles simple commands itself; other requests go to Claude.
 4. The answer is played through the speaker of the BOX-3.
 
+## Mute button
+
+The button on top cuts the microphone in hardware. While it is off, the display shows "Microphone off", and Home Assistant shows the state as **Mute button**. The **Mute** switch in Home Assistant shows the same message.
+
+Without this change, speech recognition did not work after unmuting until the device was restarted. The likely cause is that the microphone chip (ES7210) loses its settings, which ESPHome only writes at startup. This configuration writes them again when you unmute.
+
 ## Requirements
 
 - ESP32-S3-BOX-3 and a USB-C data cable

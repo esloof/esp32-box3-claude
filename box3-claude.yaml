@@ -3,7 +3,8 @@
 # Based on the official ESPHome configuration (Apache-2.0), commit 9b7cdd62:
 # https://github.com/esphome/wake-word-voice-assistants/blob/main/esp32-s3-box-3/esp32-s3-box-3.yaml
 # Changes: device name, "Okay Nabu" only, API encryption, OTA password,
-# Wi-Fi from secrets.yaml and a password-protected fallback hotspot.
+# Wi-Fi from secrets.yaml, a password-protected fallback hotspot, and support for the
+# mute button on top (microphone recovers after unmuting, status on the display).
 substitutions:
   name: box3-claude
   friendly_name: BOX-3 Claude
@@ -125,6 +126,26 @@ binary_sensor:
           - ON for at least 10s
         then:
           - button.press: factory_reset_btn
+  # Mute button on top: cuts the microphone in hardware. ON = microphone off.
+  - platform: gpio
+    pin:
+      number: GPIO1
+      inverted: true
+    id: hw_mute
+    name: Mute button
+    icon: "mdi:microphone-off"
+    entity_category: diagnostic
+    filters:
+      - delayed_on_off: 50ms
+    on_press:
+      - script.execute: refresh_mute_display
+    on_release:
+      # The ES7210 appears to lose its settings when muted, so configure it again
+      - delay: 300ms
+      - lambda: |-
+          ESP_LOGI("hw_mute", "Microphone back on, configuring ES7210 again");
+          id(es7210_adc).setup();
+      - script.execute: refresh_mute_display
 
 output:
   - platform: ledc
@@ -311,13 +332,7 @@ voice_assistant:
           - lambda: id(voice_assistant_phase) = ${voice_assist_error_phase_id};
           - script.execute: draw_display
           - delay: 1s
-          - if:
-              condition:
-                switch.is_off: mute
-              then:
-                - lambda: id(voice_assistant_phase) = ${voice_assist_idle_phase_id};
-              else:
-                - lambda: id(voice_assistant_phase) = ${voice_assist_muted_phase_id};
+          - script.execute: set_idle_or_mute_phase
           - script.execute: draw_display
   on_client_connected:
     - lambda: id(init_in_progress) = false;
@@ -531,11 +546,22 @@ script:
     then:
       - if:
           condition:
-            switch.is_off: mute
+            and:
+              - switch.is_off: mute
+              - binary_sensor.is_off: hw_mute
           then:
             - lambda: id(voice_assistant_phase) = ${voice_assist_idle_phase_id};
           else:
             - lambda: id(voice_assistant_phase) = ${voice_assist_muted_phase_id};
+  # Only update the display when idle, so a running conversation is not disturbed
+  - id: refresh_mute_display
+    then:
+      - if:
+          condition:
+            lambda: return id(voice_assistant_phase) == ${voice_assist_muted_phase_id} || id(voice_assistant_phase) == ${voice_assist_idle_phase_id};
+          then:
+            - script.execute: set_idle_or_mute_phase
+            - script.execute: draw_display
 
 switch:
   - platform: gpio
@@ -555,7 +581,7 @@ switch:
     entity_category: config
     on_turn_off:
       - microphone.unmute:
-      - lambda: id(voice_assistant_phase) = ${voice_assist_idle_phase_id};
+      - script.execute: set_idle_or_mute_phase
       - script.execute: draw_display
     on_turn_on:
       - microphone.mute:
@@ -710,6 +736,13 @@ font:
   - file:
       type: gfonts
       family: ${font_family}
+      weight: 500
+    id: font_mute
+    size: 40
+    glyphs: " Mcefhinopr"
+  - file:
+      type: gfonts
+      family: ${font_family}
       weight: 300
       italic: true
     id: font_request
@@ -841,5 +874,9 @@ display:
       - id: muted_page
         lambda: |-
           it.fill(Color::BLACK);
+          // This page is also shown during media playback; no message in that case
+          if (id(mute).state || id(hw_mute).state) {
+            it.printf(160, 120, id(font_mute), Color(255, 60, 60), TextAlign::CENTER, "Microphone off");
+          }
           id(draw_timer_timeline).execute();
           id(draw_active_timer_widget).execute();
